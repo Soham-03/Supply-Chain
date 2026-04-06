@@ -1,65 +1,113 @@
-import Image from "next/image";
+import { getSummary, getSuppliers, type Supplier } from "@/lib/api";
+import RiskBadge from "@/components/RiskBadge";
+import RiskCategoryCards from "@/components/RiskCategoryCards";
+import Link from "next/link";
 
-export default function Home() {
+const LEVELS = ["low", "medium", "high", "critical"] as const;
+const LEVEL_META = {
+  low:      { color: "#16a34a", bg: "#f0fdf4", border: "#bbf7d0", label: "Low Risk",      desc: "Stable, reliable" },
+  medium:   { color: "#d97706", bg: "#fffbeb", border: "#fde68a", label: "Medium Risk",   desc: "Monitor closely" },
+  high:     { color: "#ea580c", bg: "#fff7ed", border: "#fed7aa", label: "High Risk",     desc: "Intervention needed" },
+  critical: { color: "#dc2626", bg: "#fef2f2", border: "#fecaca", label: "Critical Risk", desc: "Immediate action" },
+};
+
+export default async function HomePage() {
+  const summary = await getSummary();
+  const suppliers: Supplier[] = await getSuppliers();
+  const dist = summary.risk_distribution;
+
+  const topCritical: Supplier[] = suppliers
+    .filter((s: Supplier) => s.overall_risk_level === "critical")
+    .sort((a: Supplier, b: Supplier) => b.overall_risk_score - a.overall_risk_score)
+    .slice(0, 5);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div style={{ padding: "var(--space-8)", maxWidth: 1200 }}>
+
+      {/* Page Header */}
+      <div style={{ marginBottom: "var(--space-8)" }}>
+        <p style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--primary)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "var(--space-2)" }}>
+          Fuzzy Logic Risk Engine
+        </p>
+        <h1 style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-xl)", fontWeight: 700, lineHeight: 1.1, marginBottom: "var(--space-3)" }}>
+          Supply Chain Disruption<br/>Risk Overview
+        </h1>
+        <p style={{ color: "var(--text-muted)", maxWidth: 540, lineHeight: 1.7, fontSize: "var(--text-sm)" }}>
+          Each supplier's disruption risk is computed using a fuzzy inference system
+          with three input variables: supplier reliability, transportation delay, and
+          demand uncertainty. Outputs are graduated — not hard cut.
+        </p>
+      </div>
+
+      {/* KPI Row */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "var(--space-4)", marginBottom: "var(--space-8)" }}>
+        {[
+          { label: "Total Suppliers", value: summary.total_suppliers, sub: "in dataset" },
+          { label: "Average Risk Score", value: summary.average_overall_risk_score.toFixed(1), sub: "out of 100" },
+          { label: "Critical Suppliers", value: dist.critical, sub: "need immediate action" },
+          { label: "Safe Suppliers", value: dist.low, sub: "within acceptable range" },
+        ].map(kpi => (
+          <div key={kpi.label} style={{
+            background: "var(--surface)", border: "1px solid var(--border)",
+            borderRadius: "var(--radius-xl)", padding: "var(--space-5)",
+            boxShadow: "var(--shadow-sm)",
+          }}>
+            <p style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginBottom: "var(--space-2)", fontWeight: 500 }}>{kpi.label}</p>
+            <p style={{ fontSize: "var(--text-xl)", fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>{kpi.value}</p>
+            <p style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)", marginTop: "var(--space-1)" }}>{kpi.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Risk Category Cards — Client Component for hover interactivity */}
+      <div style={{ marginBottom: "var(--space-8)" }}>
+        <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, marginBottom: "var(--space-4)" }}>Risk Categories</h2>
+        <p style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)", marginBottom: "var(--space-5)", maxWidth: 560 }}>
+          Click any category to see the suppliers that fall under it. Fuzzy logic means
+          a supplier with score 59.8 sits in "medium" with partial membership in "high" — unlike a binary threshold.
+        </p>
+        <RiskCategoryCards
+          levels={LEVELS}
+          meta={LEVEL_META}
+          dist={dist}
+          total={summary.total_suppliers}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+      </div>
+
+      {/* Top Critical Suppliers */}
+      {topCritical.length > 0 && (
+        <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-xl)", padding: "var(--space-6)", boxShadow: "var(--shadow-sm)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-5)" }}>
+            <div>
+              <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700 }}>Critical Suppliers — Immediate Attention</h2>
+              <p style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 4 }}>Highest overall fuzzy risk scores</p>
+            </div>
+            <Link href="/suppliers?level=critical" style={{ fontSize: "var(--text-xs)", color: "var(--primary)", fontWeight: 600 }}>View all →</Link>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                {["ID", "Supplier", "Reliability", "Transport Risk", "Demand Uncertainty", "Overall Score", "Level"].map(h => (
+                  <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontSize: "var(--text-xs)", color: "var(--text-faint)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", borderBottom: "1px solid var(--divider)" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {topCritical.map((s: Supplier, i: number) => (
+                <tr key={s.supplier_id} style={{ background: i % 2 === 0 ? "transparent" : "var(--surface-2)" }}>
+                  <td style={{ padding: "10px 12px", fontSize: "var(--text-xs)", color: "var(--text-faint)", fontFamily: "monospace" }}>{s.supplier_id}</td>
+                  <td style={{ padding: "10px 12px", fontWeight: 600, fontSize: "var(--text-sm)" }}>{s.supplier_name}</td>
+                  <td style={{ padding: "10px 12px", fontSize: "var(--text-sm)", fontVariantNumeric: "tabular-nums" }}>{s.supplier_reliability}</td>
+                  <td style={{ padding: "10px 12px", fontSize: "var(--text-sm)", fontVariantNumeric: "tabular-nums" }}>{s.transportation_delay_risk}</td>
+                  <td style={{ padding: "10px 12px", fontSize: "var(--text-sm)", fontVariantNumeric: "tabular-nums" }}>{s.demand_uncertainty}</td>
+                  <td style={{ padding: "10px 12px", fontWeight: 700, fontSize: "var(--text-sm)", color: "#dc2626", fontVariantNumeric: "tabular-nums" }}>{s.overall_risk_score.toFixed(1)}</td>
+                  <td style={{ padding: "10px 12px" }}><RiskBadge level={s.overall_risk_level} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
   );
 }
